@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Infinite Piano Tiles</title>
+<style>
+:root{--bg:#e9e9ee;--tile:#111;--line:#c9c9d1;--hit:#b8b8c0;--panel:#fff;--ink:#111;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e0e12}}
+:root[data-theme="dark"]{--bg:#0e0e12}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+#wrap{height:100%;max-width:480px;margin:0 auto;background:#fff;position:relative}
+.ov{position:absolute;inset:0;background:#14141c;color:#fff;display:flex;flex-direction:column;align-items:center;gap:16px;padding:24px;text-align:center;overflow-y:auto}
+.ov::before,.ov::after{content:'';margin:auto}
+.col{display:flex;flex-direction:column;align-items:center;gap:16px;width:100%}
+#sl{display:flex;flex-direction:column;gap:8px;width:100%;max-width:340px}
+.sg{font:600 16px system-ui;padding:12px 14px;border:0;border-radius:12px;background:#2a2a3c;color:#fff;display:flex;justify-content:space-between;cursor:pointer}
+.btn.tab{padding:10px 20px;font-size:16px}
+.cust{width:100%;max-width:340px;text-align:left}.cust summary{cursor:pointer;font-weight:700;text-align:center;padding:8px}
+.cust[open]{display:flex;flex-direction:column;gap:10px}
+.cust textarea,.cust select{font:500 15px system-ui;padding:10px;border-radius:12px;border:2px solid #444;background:#222230;color:#fff;width:100%;box-sizing:border-box}.cust input{width:100%;box-sizing:border-box}
+.ov.go{background:rgba(10,10,16,.82)}
+.hide{display:none!important}
+h1{margin:0;font-size:30px}
+.av{width:64px;height:64px;border-radius:50%;border:3px solid transparent;font-size:32px;display:grid;place-items:center;cursor:pointer;padding:0}
+.av.sel{border-color:#fff;transform:scale(1.1)}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#big{width:104px;height:104px;font-size:54px;cursor:default}
+input{font:600 18px system-ui;text-align:center;padding:10px 14px;border-radius:12px;border:2px solid #444;background:#222230;color:#fff;width:210px}
+.btn{font:700 18px system-ui;padding:14px 34px;border:0;border-radius:14px;background:#e5383b;color:#fff;cursor:pointer}
+.btn.alt{background:#34344a}
+.best{font-size:18px;color:#ccc}.best b{color:#fff;font-size:26px}
+#quit{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:8px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.12);font-size:18px;cursor:pointer}
+canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c"></canvas>
+<button id="quit" aria-label="Menu">✕</button>
+<div id="menu" class="ov">
+<h1>🎹 Infinite Piano Tiles</h1>
+<button class="av" id="big"></button>
+<input id="nick" maxlength="14" placeholder="Choose a nickname" autocomplete="off">
+<div class="row" id="avs"></div>
+<div class="row"><button class="btn tab" id="tE">Endless</button><button class="btn tab alt" id="tS">Song mode</button></div>
+<div id="pE" class="col"><div class="best">Best score<br><b id="mb">0</b></div><button class="btn" id="play">Play</button></div>
+<div id="pS" class="col hide"><div id="sl"></div>
+<details class="cust"><summary>＋ Add your own song</summary>
+<input id="cn" maxlength="30" placeholder="Song name">
+<textarea id="ct" rows="4" placeholder="Paste notes, like: E5 D#5 E5 D#5 E5 B4 D5 C5 A4 (flats like Bb4 work too)"></textarea>
+<label style="font-size:14px;color:#ccc">Tempo in BPM (one tile per beat)<input id="cbpm" type="number" min="30" max="400" value="120" inputmode="numeric"></label>
+<button class="btn alt" id="cadd">Add song</button><div id="cerr" style="color:#ff8a8a;text-align:center"></div></details></div>
+</div>
+<div id="go" class="ov go hide">
+<div class="av" id="gav"></div><div id="gn" style="font-weight:700"></div>
+<h1 id="gt">Game over</h1><div style="font-size:64px;font-weight:800" id="gs">0</div>
+<div class="best" id="gb"></div>
+<div class="row"><button class="btn" id="again">Play again</button><button class="btn alt" id="tomenu">Menu</button></div>
+</div></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');
+let W,H,rh,rows,off,score,state='menu',bad,overAt,last=0,best=0,newBest=false,si=0,ni=0,toast=0,AC;
+const $=id=>document.getElementById(id);
+const AVS=[['🐱','#f4a261'],['🦊','#e76f51'],['🐼','#6c757d'],['🐸','#2a9d8f'],['🦄','#9b5de5']];
+let nick='Player',av=0;
+try{nick=localStorage.getItem('ptNick')||nick;av=+localStorage.getItem('ptAv')||0}catch(e){}
+const SONGS=[
+{n:'Twinkle Twinkle',s:'C4 C4 G4 G4 A4 A4 G4 F4 F4 E4 E4 D4 D4 C4 G4 G4 F4 F4 E4 E4 D4 G4 G4 F4 F4 E4 E4 D4 C4 C4 G4 G4 A4 A4 G4 F4 F4 E4 E4 D4 D4 C4'},
+{n:'Mary Had a Little Lamb',s:'E4 D4 C4 D4 E4 E4 E4 D4 D4 D4 E4 G4 G4 E4 D4 C4 D4 E4 E4 E4 E4 D4 D4 E4 D4 C4'},
+{n:'Row Row Row Your Boat',s:'C4 C4 C4 D4 E4 E4 D4 E4 F4 G4 C5 C5 C5 G4 G4 G4 E4 E4 E4 C4 C4 C4 G4 F4 E4 D4 C4'},
+{n:'Frère Jacques',s:'C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4 E4 F4 G4 G4 A4 G4 F4 E4 C4 G4 A4 G4 F4 E4 C4 C4 G3 C4 C4 G3 C4'},
+{n:'Jingle Bells',s:'E4 E4 E4 E4 E4 E4 E4 G4 C4 D4 E4 F4 F4 F4 F4 F4 E4 E4 E4 E4 D4 D4 E4 D4 G4'},
+{n:'Happy Birthday',s:'G4 G4 A4 G4 C5 B4 G4 G4 A4 G4 D5 C5 G4 G4 G5 E5 C5 B4 A4 F5 F5 E5 C5 D5 C5'},
+{n:'Ode to Joy',s:'E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4 D4 D4 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4 C4 C4'},
+{n:'Joy to the World',s:'C5 B4 A4 G4 F4 E4 D4 C4 G4 A4 A4 B4 B4 C5 C5 C5 B4 A4 G4 G4 F4 E4 C5 C5 B4 A4 G4 G4 F4 E4 E4 E4 E4 E4 E4 F4 G4 F4 E4 D4 D4 D4 D4 D4 E4 F4 E4 D4 C4'},
+{n:'Silent Night',s:'G4 A4 G4 E4 G4 A4 G4 E4 D5 D5 B4 C5 C5 G4 A4 A4 C5 B4 A4 G4 A4 G4 E4 A4 A4 C5 B4 A4 G4 A4 G4 E4 D5 D5 F5 D5 B4 C5 E5 C5 G4 E4 G4 F4 D4 C4'},
+{n:'Für Elise',s:'E5 D#5 E5 D#5 E5 B4 D5 C5 A4 C4 E4 A4 B4 E4 G#4 B4 C5 E4 E5 D#5 E5 D#5 E5 B4 D5 C5 A4'}
+,{n:'Canon in D',s:'F#5 E5 D5 C#5 B4 A4 B4 C#5 D5 C#5 B4 A4 G4 F#4 G4 E4 D4 F#4 A4 G4 F#4 D4 F#4 E4 D4 B3 D4 A4 G4 B4 A4 G4 F#4 E4 G4 F#4 D4 E4 D4 F#4 A4 A5 F#5 G5 E5 F#5 D5 E5 C#5 D5 B4 C#5 A4 D5'},
+{n:'Toccata and Fugue',s:'A5 G5 A5 G5 F5 E5 D5 C#5 D5 A4 G4 A4 G4 F4 E4 D4 C#4 D4 A3 G3 A3 G3 F3 E3 D3 C#3 D3 D4 F4 A4 D5 F5 A5 D6 A5 F5 D5 A4 F4 D4'},
+{n:'Hall of the Mountain King',s:'A3 B3 C4 D4 E4 C4 E4 D#4 B3 D#4 D4 A#3 D4 A3 B3 C4 D4 E4 C4 E4 A4 G4 E4 C4 E4 G4 A3 B3 C4 D4 E4 C4 E4 D#4 B3 D#4 D4 A#3 D4 A3 B3 C4 D4 E4 C4 E4 A4 G4 E4 C4 E4 G4 A4 B4 C5 D5 E5 C5 E5 D#5 B4 D#5 D5 A#4 D5 A4 B4 C5 D5 E5 C5 E5 A5 G5 E5 C5 E5 G5 A5'},
+{n:'The Entertainer',s:'D4 D#4 E4 C5 E4 C5 E4 C5 C5 D5 D#5 E5 C5 D5 E5 B4 D5 C5 D4 D#4 E4 C5 E4 C5 E4 C5 A4 G4 F#4 A4 C5 E5 D5 C5 A4 D5'},
+{n:'Turkish March',s:'B4 A4 G#4 A4 C5 D5 C5 B4 C5 E5 F5 E5 D#5 E5 B5 A5 G#5 A5 B5 A5 G#5 A5 C6 A5 C6 A5 D6 C6 B5 C6 B5 A5 G#5 A5 B5 A5 G#5 A5 C6 A5 C6 A5 D6 C6 B5 A5'},
+{n:'Flight of the Bumblebee',s:'E5 D#5 D5 C#5 D5 D#5 E5 D#5 D5 C#5 D5 D#5 E5 D#5 D5 C#5 C5 B4 C5 C#5 D5 C#5 C5 B4 C5 C#5 D5 C#5 C5 B4 A#4 A4 A#4 B4 C5 B4 A#4 A4 A#4 B4 C5 B4 A#4 A4 G#4 A4 A#4 B4 A4 G#4 G4 F#4 G4 G#4 A4 G#4 G4 F#4 G4 G#4 A4'}
+].map(o=>({n:o.n,k:o.s.split(' ')}));
+const SP=[1.5,1.7,1.9,2.1,2.3,2.5,2.7,2.9,3.1,3.4,3.8,4,4.2,4.4,4.8,6.5];
+let mode='endless',sel=0,spawned=1,rng=Math.random,sb=[];
+try{sb=JSON.parse(localStorage.getItem('ptSB'))||[]}catch(e){}
+const FL={Db:'C#',Eb:'D#',Gb:'F#',Ab:'G#',Bb:'A#'};
+function parseNotes(t){const out=[];for(let w of t.split(/[\s,;|-]+/)){if(!w)continue;w=w[0].toUpperCase()+w.slice(1);if(w[1]==='b'){const m=FL[w.slice(0,2)];if(!m)return null;w=m+w.slice(2)}if(!/^[A-G]#?[0-8]$/.test(w))return null;out.push(w)}return out}
+function saveCustom(){try{localStorage.setItem('ptCustom',JSON.stringify(SONGS.slice(16).map((g,j)=>({n:g.n,k:g.k,sp:SP[16+j]}))))}catch(e){}}
+try{(JSON.parse(localStorage.getItem('ptCustom'))||[]).forEach(o=>{if(o&&Array.isArray(o.k)&&o.k.length&&o.k.every(n=>/^[A-G]#?[0-8]$/.test(n))){SONGS.push({n:String(o.n).slice(0,30),k:o.k,c:true});SP.push(+o.sp||2.6)}})}catch(e){}
+const mb32=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const SEMI={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+function freq(n){const m=12*(+n.slice(-1)+1)+SEMI[n[0]]+(n[1]==='#'?1:0);return 440*Math.pow(2,(m-69)/12)}
+function note(n){
+  if(!AC)try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return}
+  if(AC.state==='suspended')AC.resume();
+  const f=freq(n),t=AC.currentTime,g=AC.createGain();
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.5,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+1.3);
+  g.connect(AC.destination);
+  [[1,'triangle',1],[2,'sine',.35],[3,'sine',.12]].forEach(([m,ty,v])=>{
+    const o=AC.createOscillator(),h=AC.createGain();o.type=ty;o.frequency.value=f*m;h.gain.value=v;
+    o.connect(h);h.connect(g);o.start(t);o.stop(t+1.4)});
+}
+function nextNote(){
+  note(SONGS[si].k[ni]);ni++;
+  if(ni>=SONGS[si].k.length){if(mode==='song'){win();return}si=(si+1)%SONGS.length;ni=0;toast=performance.now()}
+}
+function paintAv(el,i){el.textContent=AVS[i][0];el.style.background=AVS[i][1]}
+function saveProfile(){try{localStorage.setItem('ptNick',nick);localStorage.setItem('ptAv',av)}catch(e){}}
+function buildMenu(){
+  $('avs').innerHTML='';
+  AVS.forEach((a,i)=>{const b=document.createElement('button');b.className='av'+(i===av?' sel':'');paintAv(b,i);
+    b.onclick=()=>{av=i;saveProfile();buildMenu()};$('avs').appendChild(b)});
+  paintAv($('big'),av);$('nick').value=nick;$('mb').textContent=best;
+  $('sl').innerHTML='';
+  SONGS.forEach((g,i)=>{const b=document.createElement('button'),n=g.k.length;b.className='sg';
+    const a=document.createElement('span'),z=document.createElement('span');a.textContent=(i+1)+'. '+g.n;z.textContent=(sb[i]>=n?'✓ ':sb[i]?sb[i]+'/'+n+' · ':'')+Math.round(SP[i]*60)+' BPM';
+    if(g.c){const d=document.createElement('span');d.textContent=' 🗑';d.onclick=ev=>{ev.stopPropagation();SONGS.splice(i,1);SP.splice(i,1);sb.splice(i,1);saveCustom();try{localStorage.setItem('ptSB',JSON.stringify(sb))}catch(_){}buildMenu()};z.appendChild(d)}
+    b.append(a,z);
+    b.onclick=()=>{mode='song';sel=i;startGame()};$('sl').appendChild(b)});
+  setTab(mode);
+}
+function setTab(m){$('pE').classList.toggle('hide',m!=='endless');$('pS').classList.toggle('hide',m!=='song');
+  $('tE').classList.toggle('alt',m!=='endless');$('tS').classList.toggle('alt',m!=='song')}
+$('cadd').onclick=()=>{const k=parseNotes($('ct').value),e=$('cerr');
+  if(!k||k.length<4){e.textContent='Use at least 4 notes like C4 D#4 Bb3 (letter, optional # or b, octave 0-8).';return}
+  if(k.length>400){e.textContent='Max 400 notes.';return}
+  const bpm=+$('cbpm').value;if(!(bpm>=30&&bpm<=400)){e.textContent='BPM must be between 30 and 400.';return}
+  SONGS.push({n:($('cn').value||'').trim()||'Custom song',k,c:true});SP.push(bpm/60);saveCustom();
+  e.textContent='';$('cn').value='';$('ct').value='';buildMenu()};
+$('tE').onclick=()=>{mode='endless';setTab(mode)};$('tS').onclick=()=>{mode='song';setTab(mode)};
+function showMenu(){state='menu';$('go').classList.add('hide');$('menu').classList.remove('hide');$('quit').classList.add('hide');buildMenu()}
+function startGame(){
+  nick=($('nick').value||'').trim()||'Player';saveProfile();
+  if(!AC)try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}
+  if(AC&&AC.state==='suspended')AC.resume();
+  $('menu').classList.add('hide');$('go').classList.add('hide');$('quit').classList.remove('hide');reset();
+}
+$('play').onclick=()=>{mode='endless';startGame()};$('again').onclick=startGame;$('tomenu').onclick=showMenu;$('quit').onclick=showMenu;
+$('nick').addEventListener('keydown',e=>{if(e.key==='Enter')$('nick').blur()});
+try{best=+localStorage.getItem('ptBest')||0}catch(e){}
+function resize(){const d=window.devicePixelRatio||1;W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0);rh=H/4}
+const rnd=()=>Math.floor((mode==='song'?rng():Math.random())*4);
+function fill(){while(rows.length<7&&(mode==='endless'||spawned<SONGS[sel].k.length)){rows.push({col:rnd(),hit:false});spawned++}}
+function reset(){si=mode==='song'?sel:0;ni=0;rng=mb32(sel*97+13);toast=performance.now();rows=[{col:rnd(),hit:false,start:true}];spawned=1;fill();off=0;score=0;state='ready';bad=null;newBest=false}
+const rps=()=>mode==='song'?SP[sel]:Math.min(9,1.6+score*0.02); // rows per second, slowly rising
+function over(b){
+  state='over';bad=b;overAt=performance.now();
+  if(mode==='endless'&&score>best){best=score;newBest=score>0;try{localStorage.setItem('ptBest',best)}catch(e){}}
+  if(mode==='song'&&ni>(sb[sel]||0)){sb[sel]=ni;try{localStorage.setItem('ptSB',JSON.stringify(sb))}catch(e){}}
+  $('gs').textContent=score;$('gn').textContent=nick;paintAv($('gav'),av);$('gt').textContent='Game over';$('gb').textContent=mode==='song'?SONGS[sel].n+': '+ni+' / '+SONGS[sel].k.length+' notes':(newBest?'🎉 New best! ':'Best: ')+best;
+  setTimeout(()=>{if(state==='over')$('go').classList.remove('hide')},350);
+  if(navigator.vibrate)try{navigator.vibrate(150)}catch(e){}
+}
+function win(){over(null);$('gt').textContent='Song complete! 🎉'}
+function tap(px,py){
+  if(state==='over'||state==='menu')return;
+  const col=Math.min(3,Math.floor(px/W*4));
+  const k=Math.floor((H+off-py)/rh);
+  if(k<0||k>=rows.length)return;
+  const f=rows.findIndex(r=>!r.hit);
+  if(state==='ready'&&k!==0)return;
+  if(k<f)return;
+  if(k===f&&rows[k].col===col){
+    rows[k].hit=true;
+    if(rows[k].start)state='play';else score++;
+    nextNote();
+  }else over({k,col});
+}
+c.addEventListener('pointerdown',e=>{e.preventDefault();const r=c.getBoundingClientRect();tap(e.clientX-r.left,e.clientY-r.top)});
+function update(dt){
+  if(state!=='play')return;
+  off+=rps()*rh*dt;
+  while(rows[0].hit&&off>=rh){rows.shift();off-=rh;fill()}
+  if(!rows[0].hit&&off>=rh){off=rh;over({k:0,col:rows[0].col,miss:true})}
+}
+function draw(){
+  x.clearRect(0,0,W,H);x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  const cw=W/4;
+  rows.forEach((r,k)=>{
+    const top=H-(k+1)*rh+off;if(top>H||top+rh<0)return;
+    x.fillStyle=r.hit?'#b8b8c0':'#111';
+    x.fillRect(r.col*cw,top,cw,rh);
+    if(r.start&&!r.hit){x.fillStyle='#fff';x.font='700 '+cw*0.28+'px system-ui';x.textAlign='center';x.fillText('START',r.col*cw+cw/2,top+rh/2+cw*0.1)}
+  });
+  if(bad){
+    const top=H-(bad.k+1)*rh+off;
+    x.fillStyle='#e5383b';x.fillRect(bad.col*cw,top,cw,rh);
+  }
+  x.strokeStyle='#c9c9d1';x.lineWidth=1;x.beginPath();
+  for(let i=1;i<4;i++){x.moveTo(i*cw,0);x.lineTo(i*cw,H)}
+  for(let i=1;i<=4;i++){const y=((i*rh+off)%rh)+0;x.moveTo(0,y);x.lineTo(W,y)}
+  x.stroke();
+  x.textAlign='center';x.fillStyle='#e5383b';x.font='800 '+Math.min(72,W*0.16)+'px system-ui';
+  if(state!=='over'&&state!=='menu')x.fillText(score,W/2,Math.min(90,H*0.14));
+  if(state==='play'||state==='ready'){x.fillStyle='#888';x.font='600 14px system-ui';x.fillText('♪ '+SONGS[si].n+(mode==='song'?'  '+ni+'/'+SONGS[si].k.length:''),W/2,Math.min(90,H*0.14)+24)}
+  if(state==='ready'){x.fillStyle='#555';x.font='600 15px system-ui';x.fillText('Tap only the black tiles. Don’t miss any.',W/2,H*0.26)}
+}
+function loop(t){const dt=Math.min(0.05,(t-last)/1000||0);last=t;update(dt);draw();requestAnimationFrame(loop)}
+window.addEventListener('resize',resize);
+resize();reset();state='menu';showMenu();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
